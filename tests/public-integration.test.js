@@ -73,5 +73,7 @@ for (const enabled of [true, false]) test(`public service reads upstream with au
         assert.equal((await fetch(`http://127.0.0.1:${port}/favicon.ico`)).status, 200);
         assert.equal((await fetch(`http://127.0.0.1:${port}/api/send-telegram-noti`, {method:'POST'})).status, 404);
         assert.equal((await fetch(`http://127.0.0.1:${port}/api/get-updated-spaces`, {method:'POST'})).status, 404);
+        assert.equal((await fetch(`http://127.0.0.1:${port}/api/calendar-periods`)).status, 404);
+        assert.equal((await fetch(`http://127.0.0.1:${port}/api/calendar-periods`, {method:'POST'})).status, 404);
     } finally { child.kill(); await new Promise(resolve => upstream.close(resolve)); }
 });

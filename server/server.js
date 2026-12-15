@@ -6,6 +6,19 @@ const sqlite3 = require("sqlite3");
 const { open } = require("sqlite");
 const { makePrivateGuard, isAuthenticationEnabled } = require("./private-guard");
 const { createOccupancyPoller, OCCUPANCY_REFRESH_MS } = require("./occupancy-poller");
+const {
+    VALID_REGIMES,
+    REGIME_LABELS,
+    CalendarValidationError,
+    getUkDateParts,
+    initCalendarTables,
+    listPeriods,
+    createPeriod,
+    updatePeriod,
+    deletePeriod,
+    resolvePeriodForDate
+} = require("./calendar-periods");
+const { computeForecast } = require("./forecast-engine");
 
 const app = express();
 
@@ -185,14 +198,14 @@ function isQuietHour(hour) {
 }
 
 async function init_database(){
-    // open the db file
-    db = await open({
-        filename: "./library_history.db",
+    // open the db file into a local handle and expose `db` only after schema and seeds are ready
+    const database = await open({
+        filename: process.env.LIBRARY_DB_PATH || "./library_history.db",
         driver: sqlite3.Database
     });
 
     // Create the table if its the first time running
-    await db.exec(`
+    await database.exec(`
         CREATE TABLE IF NOT EXISTS occupancy (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -202,14 +215,14 @@ async function init_database(){
             totalSpaces INTEGER
         )    
     `);
+    await initCalendarTables(database);
+    db = database;
     console.log("SQLite DB is ready...");
 }
 
 // Save history
 async function save_library_history(free, total){
-    const now = new Date();
-    const day = now.getDay();
-    const hour = now.getHours();
+    const { dayOfWeek: day, hourOfDay: hour } = getUkDateParts(new Date());
 
     try{
         await db.run(
@@ -224,31 +237,20 @@ async function save_library_history(free, total){
     }
 }
 
-// Get history
-async function get_library_history(){
-    // Get current day
-    const now = new Date();
-    const day = now.getDay();
+async function get_library_forecast(now = new Date()) {
+    if (!db) return null;
+    return computeForecast(db, {
+        now,
+        usageConfig: usage_config,
+        capacity: library_data?.total || null
+    });
+}
 
-    try{
-
-        // Query database (last 4 weeks / 28 days of data)
-        const result = await db.all(`
-            SELECT 
-                hourOfDay,
-                ROUND(AVG(totalSpaces - freeSpaces)) as averagePeople
-            FROM occupancy
-            WHERE dayOfWeek = ?
-              AND timestamp >= datetime("now", "-28 days")
-            GROUP BY hourOfDay
-            ORDER BY hourOfDay ASC
-        `, [day]);
-        return result;
-    }
-    catch (error){
-        console.error("Database query failed", error);
-        return [];
-    }
+async function getCalendarPayload() {
+    const periods = await listPeriods(db);
+    const { dateStr } = getUkDateParts(new Date());
+    const activePeriod = resolvePeriodForDate(dateStr, periods);
+    return { periods, activePeriod };
 }
 
 app.post("/api/change-fetch-frequency", (req, res) => {
@@ -346,35 +348,79 @@ app.get("/api/get-spaces", async (req, res) => {
 app.get("/api/forecast", async (req, res) => {
     if (!db) return res.status(503).json({ error: "History database is starting up. Try again shortly." });
     try {
-        const history = await get_library_history();
-        const rows = (history || []).filter(row =>
-            Number.isInteger(Number(row.hourOfDay)) && Number(row.hourOfDay) >= 0 && Number(row.hourOfDay) < 24 &&
-            row.averagePeople !== null && Number.isFinite(Number(row.averagePeople)) && Number(row.averagePeople) >= 0
-        );
-        const byHour = new Map(rows.map(row => [Number(row.hourOfDay), Number(row.averagePeople)]));
-        const peakHours = rows.filter(row => Number(row.averagePeople) > usage_config.highMin);
-        const quietHours = rows.filter(row => Number(row.averagePeople) < usage_config.lowMax);
-        const now = new Date();
+        const forecast = await get_library_forecast();
         res.set("Cache-Control", "no-store");
-        return res.json({ data: {
-            date: new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(now),
-            timeZone: "Europe/London",
-            generatedAt: now.toISOString(),
-            lookbackDays: 28,
-            availableHours: byHour.size,
-            capacity: library_data?.total || null,
-            thresholds: { lowMax: usage_config.lowMax, highMin: usage_config.highMin },
-            quietWindows: formatTimeBlocks(quietHours),
-            peakWindows: formatTimeBlocks(peakHours),
-            hours: Array.from({ length: 24 }, (_, hour) => {
-                const averagePeople = byHour.get(hour) ?? null;
-                const tier = averagePeople === null ? "unknown" : averagePeople < usage_config.lowMax ? "low" : averagePeople > usage_config.highMin ? "high" : "normal";
-                return { hour, averagePeople, tier };
-            })
-        } });
+        return res.json({ data: forecast });
     } catch (error) {
         console.error("Dashboard forecast failed:", error);
         return res.status(500).json({ error: "Could not load the library forecast." });
+    }
+});
+
+app.get("/api/calendar-periods", async (req, res) => {
+    if (!db) return res.status(503).json({ error: "History database is starting up. Try again shortly." });
+    try {
+        const payload = await getCalendarPayload();
+        return res.status(200).json({
+            ...payload,
+            regimes: VALID_REGIMES,
+            regimeLabels: REGIME_LABELS
+        });
+    } catch (error) {
+        console.error("Failed to list calendar periods:", error);
+        return res.status(500).json({ error: "Could not load academic calendar periods." });
+    }
+});
+
+app.post("/api/calendar-periods", async (req, res) => {
+    if (!db) return res.status(503).json({ error: "History database is starting up. Try again shortly." });
+    try {
+        const period = await createPeriod(db, req.body || {});
+        const payload = await getCalendarPayload();
+        return res.status(201).json({ period, ...payload });
+    } catch (error) {
+        if (error instanceof CalendarValidationError || error?.statusCode === 400) {
+            return res.status(400).json({ error: error.message });
+        }
+        console.error("Failed to create calendar period:", error);
+        return res.status(500).json({ error: "Could not create academic calendar period." });
+    }
+});
+
+app.put("/api/calendar-periods/:id", async (req, res) => {
+    if (!db) return res.status(503).json({ error: "History database is starting up. Try again shortly." });
+    try {
+        const period = await updatePeriod(db, Number(req.params.id), req.body || {});
+        if (!period) {
+            return res.status(404).json({ error: "Calendar period not found." });
+        }
+        const payload = await getCalendarPayload();
+        return res.status(200).json({ period, ...payload });
+    } catch (error) {
+        if (error instanceof CalendarValidationError || error?.statusCode === 400) {
+            return res.status(400).json({ error: error.message });
+        }
+        console.error("Failed to update calendar period:", error);
+        return res.status(500).json({ error: "Could not update academic calendar period." });
+    }
+});
+
+app.delete("/api/calendar-periods/:id", async (req, res) => {
+    if (!db) return res.status(503).json({ error: "History database is starting up. Try again shortly." });
+    try {
+        const deletedId = Number(req.params.id);
+        const deleted = await deletePeriod(db, deletedId);
+        if (!deleted) {
+            return res.status(404).json({ error: "Calendar period not found." });
+        }
+        const payload = await getCalendarPayload();
+        return res.status(200).json({ deletedId, ...payload });
+    } catch (error) {
+        if (error instanceof CalendarValidationError || error?.statusCode === 400) {
+            return res.status(400).json({ error: error.message });
+        }
+        console.error("Failed to delete calendar period:", error);
+        return res.status(500).json({ error: "Could not delete academic calendar period." });
     }
 });
 
@@ -615,73 +661,42 @@ function UpdateWaitTime(newMinutes) {
 }
 
 async function sendDailyForecast() {
-    // Fetch the averaged data for today 
-    const historyData = await get_library_history();
-
-    // Check in case the database is empty
-    if (!historyData || historyData.length === 0) {
+    const forecast = await get_library_forecast();
+    if (!forecast) {
         console.log("Not enough data to generate a forecast yet.");
         return;
     }
 
-    // Filter the data based on busyness thresholds
-    const peakHours = historyData.filter(row => row.averagePeople > usage_config.highMin);
-    const quietHours = historyData.filter(row => row.averagePeople < usage_config.lowMax);
+    if (forecast.isClosed) {
+        const closedName = forecast.period?.name || "Scheduled closure";
+        await SendTelegramNotification(
+            `📅 *Today's Library Forecast*\n\n` +
+            `🔒 *Library Closed:* ${closedName} — no study-space forecast today.`
+        );
+        console.log("📨 Daily closed notice sent!");
+        return;
+    }
 
-    // Group consecutive hours to prevent fragmented output (e.g., turns 2-3,3-4 into 2-5)
-    const peakString = formatTimeBlocks(peakHours);
-    const quietString = formatTimeBlocks(quietHours);
+    if (!forecast.availableHours) {
+        console.log(forecast.basisSummary || "Not enough data to generate a forecast yet.");
+        return;
+    }
 
-    // Construct the Telegram message using Markdown formatting
-    const forecast_message = 
-        `📅 *Today's Library Forecast*\n\n` +
+    const periodSuffix = forecast.period?.name ? ` — ${forecast.period.name}` : "";
+    const adjustmentLine = forecast.adjustment?.applied
+        ? `\nℹ️ _Adjusted ${forecast.adjustment.direction} based on recent ${forecast.adjustment.recentDaysChecked}-day turnout._`
+        : "";
+
+    const forecast_message =
+        `📅 *Today's Library Forecast*${periodSuffix}\n\n` +
         `🚨 *Times to Avoid (Peak):*\n` +
-        `${peakString !== "None" ? `• ${peakString}` : "• None! Should be manageable all day."}\n\n` +
+        `${forecast.peakWindows !== "None" ? `• ${forecast.peakWindows}` : "• None! Should be manageable all day."}\n\n` +
         `🟢 *Best Study Windows (Quiet):*\n` +
-        `${quietString !== "None" ? `• ${quietString}` : "• None. It's going to be a busy day!"}`;
-    // Send the message
+        `${forecast.quietWindows !== "None" ? `• ${forecast.quietWindows}` : "• None. It's going to be a busy day!"}` +
+        adjustmentLine;
+
     await SendTelegramNotification(forecast_message);
     console.log("📨 Daily forecast sent!");
-}
-
-function formatTimeBlocks(filteredArray) {
-    if (filteredArray.length === 0) return "None";
-
-    const hours = filteredArray.map(row => row.hourOfDay).sort((a, b) => a - b);
-
-    let blocks = [];
-    let startHour = hours[0];
-    let endHour = hours[0];
-
-    for (let i = 1; i < hours.length; i++) {
-        if (hours[i] === endHour + 1) {
-            endHour = hours[i];
-        } else {
-            blocks.push(createTimeString(startHour, endHour));
-            startHour = hours[i];
-            endHour = hours[i];
-        }
-    }
-    blocks.push(createTimeString(startHour, endHour));
-
-    return blocks.join(', ');
-}
-
-function createTimeString(start, end) {
-    // If it's just a single isolated hour
-    if (start === end) {
-        return `${formatAMPM(start)} - ${formatAMPM(start + 1)}`;
-    }
-    // If it's a range of consecutive hours
-    return `${formatAMPM(start)} - ${formatAMPM(end + 1)}`;
-}
-
-function formatAMPM(hour) {
-    if (hour === 24) return "12 AM"; 
-    
-    const ampm = hour >= 12 ? 'PM' : 'AM';
-    const formattedHour = hour % 12 === 0 ? 12 : hour % 12;
-    return `${formattedHour} ${ampm}`;
 }
 
 async function Start(){
