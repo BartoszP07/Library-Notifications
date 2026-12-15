@@ -742,3 +742,30 @@ h2 { font-size: 26px; line-height: 1.3; }
 .occ-card-pill.tier-low { color: var(--status-low) !important; background: var(--status-low-bg) !important; border-color: #9BC4A6 !important; }
 .occ-card-pill.tier-normal { color: var(--status-normal) !important; background: var(--status-normal-bg) !important; border-color: #D9BD7C !important; }
 .occ-card-pill.tier-high { color: var(--status-high) !important; background: var(--status-high-bg) !important; border-color: #DCA7A2 !important; }
+
+.forecast-period-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--panel-inset);
+    color: var(--accent);
+    border: 1px solid var(--border-color);
+}
+.forecast-period-badge[data-regime="vacation"] {
+    background: var(--status-low-bg);
+    color: var(--status-low);
+    border-color: #9BC4A6;
+}
+.forecast-period-badge[data-regime="exams"] {
+    background: var(--status-normal-bg);
+    color: var(--status-normal);
+    border-color: #D9BD7C;
+}
+.forecast-period-badge[data-regime="closed"] {
+    background: var(--status-high-bg);
+    color: var(--status-high);
+    border-color: #DCA7A2;
+}

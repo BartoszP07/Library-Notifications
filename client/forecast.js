@@ -2,6 +2,7 @@
     const refreshButton = document.getElementById("refresh-forecast-btn");
     const status = document.getElementById("forecast-status");
     const content = document.getElementById("forecast-content");
+    const periodBadge = document.getElementById("forecast-period-badge");
     let loading = false;
 
     function renderForecast(data) {
@@ -9,10 +10,25 @@
         document.getElementById("forecast-date").textContent = date.toLocaleDateString("en-GB", {
             timeZone: data.timeZone, weekday: "short", day: "numeric", month: "short"
         }) + " · UK time";
+        if (periodBadge) {
+            const periodText = data.period?.name || data.period?.regimeLabel || "";
+            periodBadge.textContent = periodText;
+            const regime = ["term", "vacation", "exams", "closed"].includes(data.period?.regime)
+                ? data.period.regime
+                : "term";
+            periodBadge.dataset.regime = regime;
+            periodBadge.hidden = !periodText;
+        }
+        if (data.isClosed) {
+            content.hidden = true;
+            status.hidden = false;
+            status.textContent = data.basisSummary || "Library closed today.";
+            return;
+        }
         if (!data.availableHours) {
             content.hidden = true;
             status.hidden = false;
-            status.textContent = "Not enough history yet. A forecast will appear as occupancy readings are collected for this weekday.";
+            status.textContent = data.basisSummary || "Not enough history yet. A forecast will appear as occupancy readings are collected for this weekday.";
             return;
         }
         const highest = Math.max(100, Number(data.capacity) || 0, ...data.hours.map(row => row.averagePeople ?? 0));
@@ -49,7 +65,9 @@
             ? "No quiet windows in the available history." : data.quietWindows;
         document.getElementById("forecast-peak").textContent = data.peakWindows === "None"
             ? "No peak periods in the available history." : data.peakWindows;
-        document.getElementById("forecast-note").textContent = `Based on the last ${data.lookbackDays} days for this weekday. ${data.availableHours}/24 hours have history; gaps mean no data. Estimates use your current usage thresholds, not live counts.`;
+        document.getElementById("forecast-note").textContent = data.basisSummary
+            ? `${data.basisSummary} ${data.availableHours}/24 hours have history. Estimates use your current usage thresholds, not live counts.`
+            : `Based on the last ${data.lookbackDays} days for this weekday. ${data.availableHours}/24 hours have history; gaps mean no data. Estimates use your current usage thresholds, not live counts.`;
         status.hidden = true;
         content.hidden = false;
     }
