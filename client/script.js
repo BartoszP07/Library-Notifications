@@ -60,6 +60,19 @@ const apply_usage_btn = document.getElementById("apply-usage-btn");
 const target_main_btn = document.getElementById("target-main-btn");
 const target_debug_btn = document.getElementById("target-debug-btn");
 
+const calendar_active_badge = document.getElementById("calendar-active-badge");
+const calendar_form = document.getElementById("calendar-period-form");
+const calendar_name_input = document.getElementById("calendar-name-input");
+const calendar_regime_select = document.getElementById("calendar-regime-select");
+const calendar_start_input = document.getElementById("calendar-start-input");
+const calendar_end_input = document.getElementById("calendar-end-input");
+const calendar_submit_btn = document.getElementById("calendar-submit-btn");
+const calendar_cancel_btn = document.getElementById("calendar-cancel-btn");
+const calendar_status = document.getElementById("calendar-status");
+const calendar_periods_list = document.getElementById("calendar-periods-list");
+
+let editing_calendar_period_id = null;
+
 let current_telegram_target = "main";
 let waiting_minutes;
 let current_waiting_minutes = 60;
@@ -505,5 +518,225 @@ async function refreshStatus() {
 // 5 Seconds
 setInterval(refreshStatus, 5000);
 
+function renderCalendarPeriodsList(listEl, periods, activePeriodId, handlers) {
+    if (!listEl) return;
+    const regimeLabels = {
+        term: "Term time",
+        vacation: "Vacation / break",
+        exams: "Exam period",
+        closed: "Library closed"
+    };
+    const items = (Array.isArray(periods) ? periods : []).map(period => {
+        const isActive = activePeriodId !== null && activePeriodId !== undefined && period.id === activePeriodId;
+        const regime = Object.prototype.hasOwnProperty.call(regimeLabels, period.regime) ? period.regime : "term";
+
+        const li = document.createElement("li");
+        li.className = isActive ? "calendar-period-row is-active" : "calendar-period-row";
+
+        const main = document.createElement("div");
+        main.className = "calendar-period-main";
+
+        const titleRow = document.createElement("div");
+        titleRow.className = "calendar-period-title-row";
+
+        const nameEl = document.createElement("strong");
+        nameEl.className = "calendar-period-name";
+        nameEl.textContent = String(period.name ?? "");
+
+        const regimeEl = document.createElement("span");
+        regimeEl.className = `calendar-regime-pill regime-${regime}`;
+        if (regimeEl.dataset) regimeEl.dataset.regime = regime;
+        regimeEl.textContent = regimeLabels[regime];
+
+        titleRow.append(nameEl, regimeEl);
+
+        if (isActive) {
+            const activeEl = document.createElement("span");
+            activeEl.className = "calendar-active-pill";
+            activeEl.textContent = "Active today";
+            titleRow.append(activeEl);
+        }
+
+        const datesEl = document.createElement("span");
+        datesEl.className = "calendar-period-dates";
+        datesEl.textContent = `${period.startDate ?? ""} – ${period.endDate ?? ""}`;
+
+        main.append(titleRow, datesEl);
+
+        const actions = document.createElement("div");
+        actions.className = "calendar-period-actions";
+
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "map-control";
+        editBtn.textContent = "Edit";
+        if (typeof editBtn.addEventListener === "function") {
+            editBtn.addEventListener("click", () => {
+                if (handlers && typeof handlers.onEdit === "function") {
+                    handlers.onEdit(period);
+                }
+            });
+        }
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.type = "button";
+        deleteBtn.className = "map-control calendar-delete-btn";
+        deleteBtn.textContent = "Delete";
+        if (typeof deleteBtn.addEventListener === "function") {
+            deleteBtn.addEventListener("click", () => {
+                if (handlers && typeof handlers.onDelete === "function") {
+                    handlers.onDelete(period);
+                }
+            });
+        }
+
+        actions.append(editBtn, deleteBtn);
+        li.append(main, actions);
+        return li;
+    });
+
+    listEl.replaceChildren(...items);
+}
+
+function resetCalendarForm() {
+    editing_calendar_period_id = null;
+    if (calendar_name_input) calendar_name_input.value = "";
+    if (calendar_regime_select) calendar_regime_select.value = "vacation";
+    if (calendar_start_input) calendar_start_input.value = "";
+    if (calendar_end_input) calendar_end_input.value = "";
+    if (calendar_submit_btn) calendar_submit_btn.textContent = "Add period";
+    if (calendar_cancel_btn) calendar_cancel_btn.hidden = true;
+}
+
+function startEditingPeriod(period) {
+    if (!period) return;
+    editing_calendar_period_id = period.id;
+    if (calendar_name_input) calendar_name_input.value = period.name || "";
+    if (calendar_regime_select) calendar_regime_select.value = period.regime || "term";
+    if (calendar_start_input) calendar_start_input.value = period.startDate || "";
+    if (calendar_end_input) calendar_end_input.value = period.endDate || "";
+    if (calendar_submit_btn) calendar_submit_btn.textContent = "Save period";
+    if (calendar_cancel_btn) calendar_cancel_btn.hidden = false;
+    if (calendar_name_input) calendar_name_input.focus();
+}
+
+function applyCalendarPayload(data) {
+    const periods = Array.isArray(data?.periods) ? data.periods : [];
+    const activePeriod = data?.activePeriod || null;
+    if (calendar_active_badge) {
+        const label = activePeriod?.name || activePeriod?.regimeLabel || "Term time";
+        calendar_active_badge.textContent = `ACTIVE: ${label}`;
+    }
+    if (calendar_status) {
+        if (periods.length === 0) {
+            calendar_status.textContent = "No custom calendar periods configured. Forecasts default to term time.";
+            calendar_status.hidden = false;
+        } else {
+            calendar_status.hidden = true;
+        }
+    }
+    renderCalendarPeriodsList(calendar_periods_list, periods, activePeriod?.id ?? null, {
+        onEdit: startEditingPeriod,
+        onDelete: handleDeleteCalendarPeriod
+    });
+}
+
+async function loadCalendarPeriods() {
+    if (!calendar_periods_list) return;
+    try {
+        const response = await fetch("/api/calendar-periods", { cache: "no-store" });
+        if (!response.ok) throw new Error("Calendar request failed");
+        const data = await response.json();
+        applyCalendarPayload(data);
+    } catch (err) {
+        console.error(err);
+        if (calendar_status) {
+            calendar_status.textContent = "Could not load academic calendar periods.";
+            calendar_status.hidden = false;
+        }
+    }
+}
+
+async function handleDeleteCalendarPeriod(period) {
+    if (!period || period.id === undefined || period.id === null) return;
+    try {
+        const response = await fetch(`/api/calendar-periods/${encodeURIComponent(period.id)}`, {
+            method: "DELETE"
+        });
+        const data = await response.json();
+        if (response.ok) {
+            if (editing_calendar_period_id === period.id) {
+                resetCalendarForm();
+            }
+            applyCalendarPayload(data);
+            window.dispatchEvent(new Event("forecast-settings-changed"));
+            showToast("PERIOD REMOVED", `Deleted "${period.name}".`);
+        } else {
+            showToast("CALENDAR ERROR", data.error || "Could not delete period.", true);
+        }
+    } catch (err) {
+        console.error(err);
+        showToast("NETWORK ERROR", "Could not reach server to delete period.", true);
+    }
+}
+
+if (calendar_cancel_btn) {
+    calendar_cancel_btn.addEventListener("click", resetCalendarForm);
+}
+
+if (calendar_form) {
+    calendar_form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const name = calendar_name_input ? calendar_name_input.value.trim() : "";
+        const regime = calendar_regime_select ? calendar_regime_select.value : "term";
+        const startDate = calendar_start_input ? calendar_start_input.value : "";
+        const endDate = calendar_end_input ? calendar_end_input.value : "";
+
+        if (!name || !startDate || !endDate) {
+            showToast("MISSING DETAILS", "Enter a period name, start date, and end date.", true);
+            return;
+        }
+        if (endDate < startDate) {
+            showToast("INVALID DATES", "End date must be on or after start date.", true);
+            return;
+        }
+
+        const isEditing = editing_calendar_period_id !== null;
+        const url = isEditing
+            ? `/api/calendar-periods/${encodeURIComponent(editing_calendar_period_id)}`
+            : "/api/calendar-periods";
+        const method = isEditing ? "PUT" : "POST";
+
+        if (calendar_submit_btn) calendar_submit_btn.disabled = true;
+        try {
+            const response = await fetch(url, {
+                method,
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name, regime, startDate, endDate })
+            });
+            const data = await response.json();
+            if (response.ok) {
+                applyCalendarPayload(data);
+                resetCalendarForm();
+                window.dispatchEvent(new Event("forecast-settings-changed"));
+                showToast(
+                    isEditing ? "PERIOD UPDATED" : "PERIOD ADDED",
+                    `${data.period.name} (${data.period.startDate} – ${data.period.endDate})`
+                );
+            } else {
+                showToast("CALENDAR ERROR", data.error || "Could not save period.", true);
+            }
+        } catch (err) {
+            console.error(err);
+            showToast("NETWORK ERROR", "Could not reach server to save period.", true);
+        } finally {
+            if (calendar_submit_btn) calendar_submit_btn.disabled = false;
+        }
+    });
+}
+
 // On window loaded
-window.addEventListener("load", refreshStatus);
+window.addEventListener("load", () => {
+    refreshStatus();
+    loadCalendarPeriods();
+});

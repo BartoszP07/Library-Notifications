@@ -769,3 +769,137 @@ h2 { font-size: 26px; line-height: 1.3; }
     color: var(--status-high);
     border-color: #DCA7A2;
 }
+
+.calendar-setting-box {
+    margin-top: 16px;
+}
+.calendar-form {
+    display: grid;
+    grid-template-columns: minmax(180px, 1.4fr) minmax(140px, 1fr) repeat(2, minmax(130px, 0.9fr)) auto;
+    gap: 12px;
+    align-items: end;
+}
+.calendar-form .tier-field select {
+    width: 100%;
+    min-width: 0;
+    padding: 9px 12px;
+    background: var(--panel-bg);
+    border: 1px solid #A998AD;
+    border-radius: 6px;
+    color: var(--white);
+    font-size: 12px;
+}
+.calendar-form-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+.calendar-status {
+    font-size: 13px;
+    color: var(--text-muted);
+}
+.calendar-periods-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 360px;
+    overflow-y: auto;
+}
+.calendar-period-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    background: var(--panel-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+}
+.calendar-period-row.is-active {
+    border-color: var(--accent);
+    box-shadow: inset 3px 0 0 var(--accent);
+}
+.calendar-period-main {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+.calendar-period-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.calendar-period-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--white);
+    overflow-wrap: anywhere;
+}
+.calendar-period-dates {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+.calendar-regime-pill, .calendar-active-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    border: 1px solid var(--border-color);
+    background: var(--panel-inset);
+    color: var(--accent);
+}
+.calendar-regime-pill.regime-vacation {
+    background: var(--status-low-bg);
+    color: var(--status-low);
+    border-color: #9BC4A6;
+}
+.calendar-regime-pill.regime-exams {
+    background: var(--status-normal-bg);
+    color: var(--status-normal);
+    border-color: #D9BD7C;
+}
+.calendar-regime-pill.regime-closed {
+    background: var(--status-high-bg);
+    color: var(--status-high);
+    border-color: #DCA7A2;
+}
+.calendar-active-pill {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #FFFFFF;
+}
+.calendar-period-actions {
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.calendar-delete-btn {
+    color: var(--status-high);
+    border-color: #DCA7A2;
+}
+.calendar-delete-btn:hover {
+    background: var(--status-high-bg);
+    color: var(--status-high);
+}
+@media (max-width: 820px) {
+    .calendar-form {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .calendar-form-actions {
+        grid-column: 1 / -1;
+    }
+}
+@media (max-width: 600px) {
+    .calendar-form {
+        grid-template-columns: 1fr;
+    }
+    .calendar-period-row {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+}

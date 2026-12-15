@@ -229,6 +229,47 @@
                     </div>
                 </div>
             </div>
+
+            <div class="setting-box calendar-setting-box" id="calendar-setting-box">
+                <div class="setting-box-top">
+                    <div class="setting-label">
+                        <span>ACADEMIC CALENDAR &amp; BREAKS</span>
+                        <span class="setting-sub">TERM, VACATION, EXAM &amp; CLOSURE DATES USED FOR FORECASTS</span>
+                    </div>
+                    <span class="next-run-badge" id="calendar-active-badge">ACTIVE: --</span>
+                </div>
+
+                <form id="calendar-period-form" class="calendar-form">
+                    <label class="tier-field">
+                        <span>PERIOD NAME</span>
+                        <input type="text" id="calendar-name-input" maxlength="80" required placeholder="e.g. Winter Break 2026–27">
+                    </label>
+                    <label class="tier-field">
+                        <span>TYPE</span>
+                        <select id="calendar-regime-select">
+                            <option value="term">Term time</option>
+                            <option value="vacation">Vacation / break</option>
+                            <option value="exams">Exam period</option>
+                            <option value="closed">Library closed</option>
+                        </select>
+                    </label>
+                    <label class="tier-field">
+                        <span>START DATE</span>
+                        <input type="date" id="calendar-start-input" required>
+                    </label>
+                    <label class="tier-field">
+                        <span>END DATE</span>
+                        <input type="date" id="calendar-end-input" required>
+                    </label>
+                    <div class="calendar-form-actions">
+                        <button type="submit" id="calendar-submit-btn">Add period</button>
+                        <button type="button" id="calendar-cancel-btn" class="btn-outline" hidden>Cancel</button>
+                    </div>
+                </form>
+
+                <p id="calendar-status" class="calendar-status" hidden></p>
+                <ul id="calendar-periods-list" class="calendar-periods-list" aria-label="Configured academic periods"></ul>
+            </div>
         </section>
         <footer class="dashboard-footer"><span>Bill Bryson Library <span aria-hidden="true">/</span> Durham University</span></footer>
     </main>
