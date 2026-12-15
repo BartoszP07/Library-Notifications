@@ -19,6 +19,13 @@ const {
     resolvePeriodForDate
 } = require("./calendar-periods");
 const { computeForecast } = require("./forecast-engine");
+const {
+    DEFAULT_QUIET_HOURS,
+    parseQuietHour,
+    initSettingsTable,
+    loadQuietHours,
+    saveQuietHours
+} = require("./settings-store");
 
 const app = express();
 
@@ -29,8 +36,8 @@ app.use(express.json());
 let db;
 
 let waiting_minutes = 60;
-let quiet_start_hour = 0; // 12:00 AM (midnight)
-let quiet_end_hour = 6;   // 6:00 AM (active when hour >= 6 and <= 23)
+let quiet_start_hour = DEFAULT_QUIET_HOURS.quiet_start_hour; // 12:00 AM (midnight)
+let quiet_end_hour = DEFAULT_QUIET_HOURS.quiet_end_hour;     // 6:00 AM (active when hour >= 6 and <= 23)
 let telegram_target = "main"; // "main" | "debug"
 let usage_config = {
     lowMax: 600,
@@ -216,8 +223,12 @@ async function init_database(){
         )    
     `);
     await initCalendarTables(database);
+    await initSettingsTable(database);
+    const savedQuietHours = await loadQuietHours(database);
+    quiet_start_hour = savedQuietHours.quiet_start_hour;
+    quiet_end_hour = savedQuietHours.quiet_end_hour;
     db = database;
-    console.log("SQLite DB is ready...");
+    console.log(`SQLite DB is ready... (Quiet hours: ${quiet_start_hour}:00 to ${quiet_end_hour}:00)`);
 }
 
 // Save history
@@ -266,20 +277,29 @@ app.post("/api/change-fetch-frequency", (req, res) => {
     });
 })
 
-app.post("/api/change-quiet-hours", (req, res) => {
-    const start = Number(req.body.startHour);
-    const end = Number(req.body.endHour);
-    if (!Number.isInteger(start) || start < 0 || start > 23 || !Number.isInteger(end) || end < 0 || end > 23) {
-        return res.status(400).json({error: "Hours must be integers between 0 and 23"});
+app.post("/api/change-quiet-hours", async (req, res) => {
+    if (!db) {
+        return res.status(503).json({ error: "Database is starting up. Try again shortly." });
     }
-    quiet_start_hour = start;
-    quiet_end_hour = end;
-    console.log(`Quiet hours updated: ${quiet_start_hour}:00 to ${quiet_end_hour}:00`);
-    return res.status(200).json({
-        message: "changed quiet hours",
-        quiet_start_hour,
-        quiet_end_hour
-    });
+    const start = parseQuietHour(req.body?.startHour);
+    const end = parseQuietHour(req.body?.endHour);
+    if (start === null || end === null) {
+        return res.status(400).json({ error: "Hours must be integers between 0 and 23" });
+    }
+    try {
+        await saveQuietHours(db, start, end);
+        quiet_start_hour = start;
+        quiet_end_hour = end;
+        console.log(`Quiet hours updated: ${quiet_start_hour}:00 to ${quiet_end_hour}:00`);
+        return res.status(200).json({
+            message: "changed quiet hours",
+            quiet_start_hour,
+            quiet_end_hour
+        });
+    } catch (error) {
+        console.error("Failed to save quiet hours:", error);
+        return res.status(500).json({ error: "Could not save quiet hours." });
+    }
 })
 
 app.post("/api/change-usage-settings", (req, res) => {
@@ -699,26 +719,31 @@ async function sendDailyForecast() {
     console.log("📨 Daily forecast sent!");
 }
 
-async function Start(){
-    await init_database();
-    ScheduleNextRun();
-}
-
-Start();
-
 const tailnetAddress = process.env.SERVER_TAILSCALE_IP;
 if (tailnetAddress && !/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.(?:\d{1,3})\.(?:\d{1,3})$/.test(tailnetAddress)) {
     throw new Error("SERVER_TAILSCALE_IP must be this machine's Tailscale IPv4 address (100.64.0.0/10).");
 }
-app.listen(process.env.SERVER_PORT || 3001, "127.0.0.1", async function(){
-    console.log(`Private dashboard on 127.0.0.1:${process.env.SERVER_PORT}`);
-    await occupancyPoller.start();
-});
-if (tailnetAddress) {
-    app.listen(process.env.SERVER_PORT || 3001, tailnetAddress, () => {
-        console.log(`Private dashboard on Tailscale address ${tailnetAddress}:${process.env.SERVER_PORT}`);
+
+async function Start(){
+    await init_database();
+    ScheduleNextRun();
+
+    const port = process.env.SERVER_PORT || 3001;
+    app.listen(port, "127.0.0.1", async function(){
+        console.log(`Private dashboard on 127.0.0.1:${port}`);
+        await occupancyPoller.start();
     });
+    if (tailnetAddress) {
+        app.listen(port, tailnetAddress, () => {
+            console.log(`Private dashboard on Tailscale address ${tailnetAddress}:${port}`);
+        });
+    }
 }
+
+Start().catch((error) => {
+    console.error("Failed to start server:", error);
+    process.exit(1);
+});
 
 
 async function seedTestDatabase() {
