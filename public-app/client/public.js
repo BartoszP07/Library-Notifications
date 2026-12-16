@@ -1,6 +1,26 @@
 let library_data;
 let occupancyLoading = false;
 const refreshSpacesButton = document.getElementById('press-btn');
+const telegramStatusBadge = document.getElementById('telegram-status-badge');
+const telegramUpdatesText = document.getElementById('telegram-updates-text');
+const headerUpdateText = document.getElementById('update-time-p');
+
+function updateTelegramStatus(enabled) {
+    if (telegramStatusBadge) {
+        telegramStatusBadge.dataset.status = enabled ? 'on' : 'off';
+        telegramStatusBadge.textContent = enabled ? 'Notifications on' : 'Notifications paused';
+    }
+    if (telegramUpdatesText) {
+        telegramUpdatesText.textContent = enabled
+            ? 'Get hourly library updates on Telegram.'
+            : 'Telegram notifications are paused for now. Live study spaces and forecasts are still updating here.';
+    }
+    if (headerUpdateText) {
+        headerUpdateText.textContent = enabled
+            ? 'Site updates every minute · Hourly Telegram updates'
+            : 'Site updates every minute · Telegram notifications paused';
+    }
+}
 
 async function loadPublicSpaces() {
     if (occupancyLoading) {
@@ -14,7 +34,11 @@ async function loadPublicSpaces() {
     try {
         const response = await fetch('/api/get-spaces', { cache: 'no-store' });
         if (!response.ok) throw new Error('Occupancy unavailable');
-        library_data = (await response.json()).data;
+        const payload = await response.json();
+        if (typeof payload.notificationsEnabled === 'boolean') {
+            updateTelegramStatus(payload.notificationsEnabled);
+        }
+        library_data = payload.data;
         if (!library_data) throw new Error('Occupancy unavailable');
         const update = (id, value, label) => {
             const element = document.getElementById(id);

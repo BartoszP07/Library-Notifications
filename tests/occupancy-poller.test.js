@@ -108,6 +108,7 @@ for (const hour of [8, 12, 23]) {
         const calls = [];
         const context = {
             OCCUPANCY_REFRESH_MS,
+            notifications_enabled: true,
             GetLibrarySpaces: async options => calls.push(['fetch', options.maxAgeMs]),
             Date: class { getHours() { return hour; } getMinutes() { return 0; } },
             library_data: { free: 1200, total: 1800, usage: 'Normal' },
@@ -122,6 +123,31 @@ for (const hour of [8, 12, 23]) {
         assert.deepEqual(calls, [
             ['fetch', 60000],
             ...(hour === 8 ? [['forecast']] : hour === 12 ? [['telegram']] : []),
+            ['history', 1200, 1800],
+            ['schedule']
+        ]);
+    });
+}
+
+for (const hour of [8, 12]) {
+    test(`Telegram scheduled loop skips forecast and Telegram messages when paused at ${hour}:00 but still saves history`, async () => {
+        const calls = [];
+        const context = {
+            OCCUPANCY_REFRESH_MS,
+            notifications_enabled: false,
+            GetLibrarySpaces: async options => calls.push(['fetch', options.maxAgeMs]),
+            Date: class { getHours() { return hour; } getMinutes() { return 0; } },
+            library_data: { free: 1200, total: 1800, usage: 'Normal' },
+            isQuietHour: () => false,
+            sendDailyForecast: async () => calls.push(['forecast']),
+            SendTelegramNotification: async () => calls.push(['telegram']),
+            save_library_history: async (free, total) => calls.push(['history', free, total]),
+            ScheduleNextRun: () => calls.push(['schedule'])
+        };
+        vm.runInNewContext(loopSource, context);
+        await context.runLibraryLoop();
+        assert.deepEqual(calls, [
+            ['fetch', 60000],
             ['history', 1200, 1800],
             ['schedule']
         ]);

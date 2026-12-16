@@ -521,6 +521,43 @@ h2 { font-size: 26px; line-height: 1.3; }
     background: var(--panel-inset);
     border-radius: 6px;
 }
+.telegram-updates-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
+}
+.telegram-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid var(--border-color);
+    background: var(--panel-bg);
+    color: var(--text-muted);
+}
+.telegram-status-badge::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    flex-shrink: 0;
+}
+.telegram-status-badge[data-status="on"] {
+    background: var(--status-low-bg);
+    color: var(--status-low);
+    border-color: #9BC4A6;
+}
+.telegram-status-badge[data-status="off"] {
+    background: var(--status-normal-bg);
+    color: var(--status-normal);
+    border-color: #D9BD7C;
+}
 .telegram-updates p {
     color: var(--text-muted);
     font-size: 14px;

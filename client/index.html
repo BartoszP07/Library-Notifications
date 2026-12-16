@@ -134,6 +134,18 @@
                     <button type="button" class="target-btn" id="target-debug-btn" data-target="debug">Debug Chat</button>
                 </div>
             </div>
+            <div class="notifications-toggle-row">
+                <div class="notifications-toggle-copy">
+                    <strong>Scheduled Telegram notifications</strong>
+                    <span>Hourly alerts and daily forecast. Occupancy data still saves when paused.</span>
+                </div>
+                <div class="notifications-toggle-controls">
+                    <span id="notifications-status-pill" class="notifications-status-pill" data-enabled="true">On</span>
+                    <button type="button" id="notifications-toggle-btn" class="toggle-switch" role="switch" aria-checked="true" aria-label="Toggle scheduled Telegram notifications">
+                        <span class="toggle-switch-thumb" aria-hidden="true"></span>
+                    </button>
+                </div>
+            </div>
             <div id="send-telegram-msg-div">
                 <input type="text" id="message-input" placeholder="Write a message to your Telegram chat…">
                 <button id="send-message-btn">Send Message</button>

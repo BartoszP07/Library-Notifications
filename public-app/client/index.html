@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Bill Bryson · Library dashboard</title>
-    <link rel="stylesheet" href="style.css?v=20261215-1">
+    <link rel="stylesheet" href="style.css?v=20261216-1">
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
 </head>
 <body>
@@ -45,8 +45,11 @@
                 </div>
             </section>
 
-            <aside class="telegram-updates" aria-label="Telegram updates">
-                <p>Get hourly library updates on Telegram.</p>
+            <aside class="telegram-updates" id="telegram-updates" aria-label="Telegram updates">
+                <div class="telegram-updates-copy">
+                    <span class="telegram-status-badge" id="telegram-status-badge" data-status="unknown">Checking status…</span>
+                    <p id="telegram-updates-text">Get hourly library updates on Telegram.</p>
+                </div>
                 <a class="telegram-join" href="https://t.me/billyblib" target="_blank" rel="noopener noreferrer" aria-label="Join Telegram channel (opens in a new tab)">Join Telegram channel</a>
             </aside>
 
@@ -136,7 +139,7 @@
     <script src="tabs.js?v=20261116-2"></script>
     <script src="building.js?v=20261116-2"></script>
     <script src="floorplan.js?v=20261116-2"></script>
-    <script src="public.js?v=20261116-2"></script>
+    <script src="public.js?v=20261216-1"></script>
     <script src="forecast.js?v=20261215-1"></script>
 </body>
 </html>

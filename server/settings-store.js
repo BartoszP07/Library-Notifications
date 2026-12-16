@@ -3,8 +3,11 @@ const DEFAULT_QUIET_HOURS = Object.freeze({
     quiet_end_hour: 6
 });
 
+const DEFAULT_NOTIFICATIONS_ENABLED = true;
+
 const QUIET_START_KEY = "quiet_start_hour";
 const QUIET_END_KEY = "quiet_end_hour";
+const TELEGRAM_NOTIFICATIONS_ENABLED_KEY = "telegram_notifications_enabled";
 
 /**
  * Parse an integer hour in 0..23 from a number or non-empty digit string.
@@ -78,10 +81,60 @@ async function saveQuietHours(db, startHour, endHour) {
     };
 }
 
+/**
+ * Parse a boolean flag from a boolean or canonical string ("true"/"false"/"1"/"0").
+ */
+function parseNotificationsEnabled(value) {
+    if (typeof value === "boolean") {
+        return value;
+    }
+    if (typeof value === "string") {
+        const normalized = value.trim().toLowerCase();
+        if (normalized === "true" || normalized === "1") return true;
+        if (normalized === "false" || normalized === "0") return false;
+    }
+    return null;
+}
+
+/**
+ * Load persisted Telegram notification switch state, defaulting to enabled.
+ */
+async function loadNotificationsEnabled(db) {
+    const row = await db.get(
+        `SELECT value FROM app_settings WHERE key = ?`,
+        [TELEGRAM_NOTIFICATIONS_ENABLED_KEY]
+    );
+    const parsed = parseNotificationsEnabled(row?.value);
+    return parsed !== null ? parsed : DEFAULT_NOTIFICATIONS_ENABLED;
+}
+
+/**
+ * Validate and persist the Telegram notification switch state in SQLite.
+ */
+async function saveNotificationsEnabled(db, enabled) {
+    const parsed = parseNotificationsEnabled(enabled);
+    if (parsed === null) {
+        throw new RangeError("enabled must be a boolean");
+    }
+
+    await db.run(
+        `INSERT INTO app_settings (key, value)
+         VALUES (?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+        [TELEGRAM_NOTIFICATIONS_ENABLED_KEY, String(parsed)]
+    );
+
+    return parsed;
+}
+
 module.exports = {
     DEFAULT_QUIET_HOURS,
+    DEFAULT_NOTIFICATIONS_ENABLED,
     parseQuietHour,
+    parseNotificationsEnabled,
     initSettingsTable,
     loadQuietHours,
-    saveQuietHours
+    saveQuietHours,
+    loadNotificationsEnabled,
+    saveNotificationsEnabled
 };

@@ -16,7 +16,7 @@ for (const enabled of [true, false]) test(`public service reads upstream with au
             occupancyReads++;
             setTimeout(() => {
                 res.statusCode = fail ? 503 : 200;
-                res.end(JSON.stringify({ data: { value } }));
+                res.end(JSON.stringify({ data: { value }, notificationsEnabled: false }));
             }, 50);
         } else {
             res.end(JSON.stringify({ data: { value } }));
@@ -39,7 +39,9 @@ for (const enabled of [true, false]) test(`public service reads upstream with au
             await new Promise(resolve => setTimeout(resolve, 50));
         }
         assert.equal(response.status, 200);
-        assert.equal((await response.json()).data.value, 42);
+        const initialBody = await response.json();
+        assert.equal(initialBody.data.value, 42);
+        assert.equal(initialBody.notificationsEnabled, false);
         assert.equal(response.headers.get('cache-control'), 'no-store');
         const readPublic = async () => {
             const response = await fetch(`http://127.0.0.1:${port}/api/get-spaces`);
@@ -65,6 +67,8 @@ for (const enabled of [true, false]) test(`public service reads upstream with au
         const markup = await page.text();
         assert.match(markup, /id="press-btn"/);
         assert.match(markup, /id="refresh-forecast-btn"/);
+        assert.match(markup, /id="telegram-status-badge"/);
+        assert.doesNotMatch(markup, /id="notifications-toggle-btn"/);
         assert.doesNotMatch(markup, /id="floor-select"/);
         const nextPage = await fetch(`http://127.0.0.1:${port}/`);
         assert.notEqual(nextPage.headers.get('content-security-policy'), policy);
@@ -72,6 +76,7 @@ for (const enabled of [true, false]) test(`public service reads upstream with au
         assert.equal(script.headers.get('cache-control'), 'no-store');
         assert.equal((await fetch(`http://127.0.0.1:${port}/favicon.ico`)).status, 200);
         assert.equal((await fetch(`http://127.0.0.1:${port}/api/send-telegram-noti`, {method:'POST'})).status, 404);
+        assert.equal((await fetch(`http://127.0.0.1:${port}/api/change-notifications-enabled`, {method:'POST'})).status, 404);
         assert.equal((await fetch(`http://127.0.0.1:${port}/api/get-updated-spaces`, {method:'POST'})).status, 404);
         assert.equal((await fetch(`http://127.0.0.1:${port}/api/calendar-periods`)).status, 404);
         assert.equal((await fetch(`http://127.0.0.1:${port}/api/calendar-periods`, {method:'POST'})).status, 404);

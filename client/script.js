@@ -59,6 +59,8 @@ const apply_usage_btn = document.getElementById("apply-usage-btn");
 
 const target_main_btn = document.getElementById("target-main-btn");
 const target_debug_btn = document.getElementById("target-debug-btn");
+const notifications_toggle_btn = document.getElementById("notifications-toggle-btn");
+const notifications_status_pill = document.getElementById("notifications-status-pill");
 
 const calendar_active_badge = document.getElementById("calendar-active-badge");
 const calendar_form = document.getElementById("calendar-period-form");
@@ -74,6 +76,7 @@ const calendar_periods_list = document.getElementById("calendar-periods-list");
 let editing_calendar_period_id = null;
 
 let current_telegram_target = "main";
+let notifications_enabled = true;
 let waiting_minutes;
 let current_waiting_minutes = 60;
 let settings_initialized = false;
@@ -136,6 +139,80 @@ function setTelegramTargetUI(target) {
     }
 }
 
+function updateHeaderFrequencyText() {
+    if (!update_time_p) return;
+    if (!notifications_enabled) {
+        update_time_p.innerHTML = `Site updates every minute &middot; Telegram notifications <span class="metric-value">paused</span>`;
+        return;
+    }
+    if (waiting_minutes) {
+        update_time_p.innerHTML = `Site updates every minute &middot; Telegram every <span class="metric-value">${waiting_minutes}</span> minutes`;
+    } else {
+        update_time_p.innerHTML = `<span class="metric-value">Loading</span>`;
+    }
+}
+
+function updateNotificationsToggleUI(enabled) {
+    notifications_enabled = Boolean(enabled);
+    if (notifications_toggle_btn) {
+        notifications_toggle_btn.setAttribute("aria-checked", notifications_enabled ? "true" : "false");
+    }
+    if (notifications_status_pill) {
+        notifications_status_pill.dataset.enabled = notifications_enabled ? "true" : "false";
+        notifications_status_pill.textContent = notifications_enabled ? "On" : "Paused";
+    }
+    updateHeaderFrequencyText();
+}
+
+async function toggleNotificationsEnabled() {
+    if (!notifications_toggle_btn) return;
+    const nextEnabled = !notifications_enabled;
+    notifications_toggle_btn.disabled = true;
+    try {
+        const response = await fetch("/api/change-notifications-enabled", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ enabled: nextEnabled })
+        });
+        const data = await response.json();
+        if (response.ok) {
+            updateNotificationsToggleUI(data.notifications_enabled);
+            const targetLabel = (data.noticeTarget || current_telegram_target) === "debug" ? "Debug Chat" : "Main Chat";
+            const stateTitle = data.notifications_enabled ? "NOTIFICATIONS ON" : "NOTIFICATIONS PAUSED";
+            if (data.noticeSent) {
+                showToast(
+                    stateTitle,
+                    data.notifications_enabled
+                        ? `Resumed scheduled alerts and notified ${targetLabel}.`
+                        : `Paused scheduled alerts and notified ${targetLabel}.`
+                );
+            } else if (data.noticeError) {
+                showToast(
+                    stateTitle,
+                    `Saved setting, but Telegram notice to ${targetLabel} failed: ${data.noticeError}`,
+                    true
+                );
+            } else {
+                showToast(
+                    stateTitle,
+                    data.notifications_enabled ? "Scheduled Telegram alerts enabled." : "Scheduled Telegram alerts paused."
+                );
+            }
+        } else {
+            showToast("UPDATE FAILED", data.error || "Could not toggle Telegram notifications.", true);
+        }
+    } catch (err) {
+        console.error(err);
+        showToast("NETWORK ERROR", "Could not reach server to update Telegram notifications.", true);
+    } finally {
+        notifications_toggle_btn.disabled = false;
+    }
+}
+
+if (notifications_toggle_btn) {
+    notifications_toggle_btn.addEventListener("click", toggleNotificationsEnabled);
+}
+
 async function switchTelegramTarget(target) {
     try {
         const response = await fetch("/api/change-telegram-target", {
@@ -177,7 +254,7 @@ async function ApplyNewFrequency(){
         console.log(data);
         if (response.ok) {
             waiting_minutes = current_waiting_minutes;
-            update_time_p.innerHTML = `Site updates every minute &middot; Telegram every <span class="metric-value">${waiting_minutes}</span> minutes`;
+            updateHeaderFrequencyText();
             if (data.next_run_time) {
                 updateNextRunDisplay(data.next_run_time);
             }
@@ -477,6 +554,10 @@ async function refreshStatus() {
             setTelegramTargetUI(data.telegram_target);
         }
 
+        if (typeof data.notifications_enabled === "boolean") {
+            updateNotificationsToggleUI(data.notifications_enabled);
+        }
+
         if (typeof data.quiet_start_hour === "number" && typeof data.quiet_end_hour === "number") {
             updateQuietSummaryDisplay(data.quiet_start_hour, data.quiet_end_hour);
         }
@@ -507,12 +588,7 @@ async function refreshStatus() {
         console.error(error);
     }
 
-    if (waiting_minutes){
-        update_time_p.innerHTML = `Site updates every minute &middot; Telegram every <span class="metric-value">${waiting_minutes}</span> minutes`;
-    }
-    else{
-        update_time_p.innerHTML = `<span class="metric-value">Loading</span>`;
-    }
+    updateHeaderFrequencyText();
 }
 
 // 5 Seconds

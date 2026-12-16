@@ -21,10 +21,13 @@ const {
 const { computeForecast } = require("./forecast-engine");
 const {
     DEFAULT_QUIET_HOURS,
+    DEFAULT_NOTIFICATIONS_ENABLED,
     parseQuietHour,
     initSettingsTable,
     loadQuietHours,
-    saveQuietHours
+    saveQuietHours,
+    loadNotificationsEnabled,
+    saveNotificationsEnabled
 } = require("./settings-store");
 
 const app = express();
@@ -38,7 +41,10 @@ let db;
 let waiting_minutes = 60;
 let quiet_start_hour = DEFAULT_QUIET_HOURS.quiet_start_hour; // 12:00 AM (midnight)
 let quiet_end_hour = DEFAULT_QUIET_HOURS.quiet_end_hour;     // 6:00 AM (active when hour >= 6 and <= 23)
+let notifications_enabled = DEFAULT_NOTIFICATIONS_ENABLED;
 let telegram_target = "main"; // "main" | "debug"
+const NOTIFICATIONS_PAUSED_MESSAGE = "Stopping notifications for now. If you want live library information, please visit https://library.bartoszp.dev";
+const NOTIFICATIONS_RESUMED_MESSAGE = "Telegram notifications are back on! You can also check live library information anytime at https://library.bartoszp.dev";
 let usage_config = {
     lowMax: 600,
     highMin: 1100,
@@ -227,8 +233,9 @@ async function init_database(){
     const savedQuietHours = await loadQuietHours(database);
     quiet_start_hour = savedQuietHours.quiet_start_hour;
     quiet_end_hour = savedQuietHours.quiet_end_hour;
+    notifications_enabled = await loadNotificationsEnabled(database);
     db = database;
-    console.log(`SQLite DB is ready... (Quiet hours: ${quiet_start_hour}:00 to ${quiet_end_hour}:00)`);
+    console.log(`SQLite DB is ready... (Quiet hours: ${quiet_start_hour}:00 to ${quiet_end_hour}:00, Telegram notifications: ${notifications_enabled ? "ON" : "OFF"})`);
 }
 
 // Save history
@@ -342,6 +349,49 @@ app.post("/api/change-telegram-target", (req, res) => {
     });
 })
 
+app.post("/api/change-notifications-enabled", async (req, res) => {
+    if (!db) {
+        return res.status(503).json({ error: "Database is starting up. Try again shortly." });
+    }
+    if (typeof req.body?.enabled !== "boolean") {
+        return res.status(400).json({ error: "enabled must be a boolean" });
+    }
+
+    const enabled = req.body.enabled;
+    const previous = notifications_enabled;
+
+    try {
+        await saveNotificationsEnabled(db, enabled);
+        notifications_enabled = enabled;
+        console.log(`Telegram notifications ${enabled ? "enabled" : "disabled"}`);
+    } catch (error) {
+        console.error("Failed to save notification state:", error);
+        return res.status(500).json({ error: "Could not save notification setting." });
+    }
+
+    if (enabled !== previous) {
+        const noticeMessage = enabled ? NOTIFICATIONS_RESUMED_MESSAGE : NOTIFICATIONS_PAUSED_MESSAGE;
+        const noticeRes = await SendTelegramNotification(noticeMessage);
+        return res.status(200).json({
+            message: enabled ? "notifications enabled" : "notifications disabled",
+            notifications_enabled,
+            noticeSent: Boolean(noticeRes.ok),
+            noticeTarget: noticeRes.target || telegram_target,
+            noticeError: noticeRes.ok
+                ? null
+                : (typeof noticeRes.error === "string" ? noticeRes.error : "Telegram API Error")
+        });
+    }
+
+    return res.status(200).json({
+        message: "notifications unchanged",
+        notifications_enabled,
+        noticeSent: false,
+        noticeTarget: telegram_target,
+        noticeError: null
+    });
+})
+
 app.get("/api/get-fetch-frequency", (req, res) => {
     return res.status(200).json({
         freq_mins: waiting_minutes,
@@ -349,7 +399,8 @@ app.get("/api/get-fetch-frequency", (req, res) => {
         quiet_start_hour,
         quiet_end_hour,
         usage_config,
-        telegram_target
+        telegram_target,
+        notifications_enabled
     })
 })
 
@@ -358,7 +409,8 @@ app.get("/api/get-spaces", async (req, res) => {
         return res.status(200).json({
             data: library_data,
             updatedAt: occupancyPoller.getUpdatedAt(),
-            refreshIntervalSeconds: OCCUPANCY_REFRESH_MS / 1000
+            refreshIntervalSeconds: OCCUPANCY_REFRESH_MS / 1000,
+            notificationsEnabled: notifications_enabled
         });
     }
     return res.status(500).json({error: "No data found!"})
@@ -596,8 +648,10 @@ async function SendTelegramNotification(message, targetOverride){
         return { ok: false, error: `Missing chat ID in .env for ${activeTarget} chat` };
     }
 
+    const telegramApiBase = process.env.TELEGRAM_API_BASE_URL || "https://api.telegram.org";
+
     try{
-        const response = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+        const response = await fetch(`${telegramApiBase}/bot${BOT_TOKEN}/sendMessage`, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json"
@@ -637,7 +691,7 @@ async function runLibraryLoop() {
 
     // Check the desired date
     // 0 - 23 so 9am is 8.
-    if (now.getHours() == 8 && now.getMinutes() == 0) {
+    if (notifications_enabled && now.getHours() == 8 && now.getMinutes() == 0) {
         await sendDailyForecast();
     }
 
@@ -645,7 +699,7 @@ async function runLibraryLoop() {
     if (library_data) { 
         let message = `There are currently ${library_data.total - library_data.free} / ${library_data.total} people using the library. Usage is ${library_data.usage}`;
         // Dont send the message during quiet hours or at the time of the forecast message
-        if (!(now.getHours() == 8 && now.getMinutes() == 0) && !isQuietHour(now.getHours())) {
+        if (notifications_enabled && !(now.getHours() == 8 && now.getMinutes() == 0) && !isQuietHour(now.getHours())) {
             await SendTelegramNotification(message);    
         }
         
