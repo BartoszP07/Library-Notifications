@@ -904,6 +904,10 @@ h2 { font-size: 26px; line-height: 1.3; }
     }
 }
 
+.quiet-setting-box {
+    margin-top: 16px;
+}
+
 .notifications-toggle-row {
     display: flex;
     align-items: center;

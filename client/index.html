@@ -151,46 +151,46 @@
                 <button id="send-message-btn">Send Message</button>
                 <button id="send-data-btn" class="btn-outline" title="Send all library_data fields from the server to the selected Telegram chat">Send occupancy</button>
             </div>
+
+            <div class="setting-box quiet-setting-box">
+                <div class="setting-label">
+                    <div class="setting-label-row">
+                        <span>QUIET TIME WINDOW</span>
+                        <span class="next-run-badge" id="quiet-status-summary">QUIET: 12 AM - 6 AM</span>
+                    </div>
+                    <span class="setting-sub">MUTE NOTIFICATIONS BETWEEN</span>
+                </div>
+                <div class="setting-controls">
+                    <div class="quiet-select-group">
+                        <select id="quiet-start-select" aria-label="Quiet time start hour"></select>
+                        <span class="quiet-to">TO</span>
+                        <select id="quiet-end-select" aria-label="Quiet time end hour"></select>
+                    </div>
+                    <button id="apply-quiet-btn">Apply</button>
+                </div>
+            </div>
         </section>
 
         <section id="panel-settings" class="settings-section" role="tabpanel" aria-labelledby="tab-settings">
             <div class="section-header">
                 <span>Make it work for you</span>
-                <span id="quiet-status-summary">QUIET: 12 AM - 6 AM</span>
             </div>
 
-            <div class="settings-grid">
-                <div class="setting-box">
-                    <div class="setting-label">
-                        <div class="setting-label-row">
-                            <span>TELEGRAM FREQUENCY</span>
-                            <span class="next-run-badge" id="next-run-time-p">NEXT: --:--</span>
-                        </div>
-                        <span class="setting-sub">MINUTES BETWEEN TELEGRAM UPDATES</span>
+            <div class="setting-box">
+                <div class="setting-label">
+                    <div class="setting-label-row">
+                        <span>TELEGRAM FREQUENCY</span>
+                        <span class="next-run-badge" id="next-run-time-p">NEXT: --:--</span>
                     </div>
-                    <div class="setting-controls">
-                        <div id="update-frequency-div">
-                            <button class="change-value-button" id="increase-frequency-btn" title="Decrease minutes (-1)">-</button>
-                            <p id="frequency-value">60</p>
-                            <button class="change-value-button" id="decrease-frequency-btn" title="Increase minutes (+1)">+</button>
-                        </div>
-                        <button id="apply-frequency-btn">Apply</button>
-                    </div>
+                    <span class="setting-sub">MINUTES BETWEEN TELEGRAM UPDATES</span>
                 </div>
-
-                <div class="setting-box">
-                    <div class="setting-label">
-                        <span>QUIET TIME WINDOW</span>
-                        <span class="setting-sub">MUTE NOTIFICATIONS BETWEEN</span>
+                <div class="setting-controls">
+                    <div id="update-frequency-div">
+                        <button class="change-value-button" id="increase-frequency-btn" title="Decrease minutes (-1)">-</button>
+                        <p id="frequency-value">60</p>
+                        <button class="change-value-button" id="decrease-frequency-btn" title="Increase minutes (+1)">+</button>
                     </div>
-                    <div class="setting-controls">
-                        <div class="quiet-select-group">
-                            <select id="quiet-start-select" aria-label="Quiet time start hour"></select>
-                            <span class="quiet-to">TO</span>
-                            <select id="quiet-end-select" aria-label="Quiet time end hour"></select>
-                        </div>
-                        <button id="apply-quiet-btn">Apply</button>
-                    </div>
+                    <button id="apply-frequency-btn">Apply</button>
                 </div>
             </div>
 
